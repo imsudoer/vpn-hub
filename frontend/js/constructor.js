@@ -6,12 +6,7 @@
 })(typeof window !== 'undefined' ? window : typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  var FALLBACK_BASE = 'https://free.vpn.onlysq.me';
-  var FALLBACK_ENDPOINTS = {
-    base64: { path: '/sub' },
-    raw: { path: '/sub/raw' },
-    singbox: { path: '/sub/singbox' },
-  };
+  var FALLBACK_BASE = 'https://imsudoer.github.io/vpn-hub';
 
   var FORMATS = [
     {
@@ -40,7 +35,7 @@
 
   var PROTOCOL_ORDER = ['vless', 'trojan', 'hysteria2', 'ss', 'vmess', 'tuic', 'socks5', 'socks4', 'http', 'https'];
 
-  var PING_ANY = 1000; 
+  var PING_ANY = 1000;
 
   function getApi() {
     var g = typeof window !== 'undefined' ? window : globalThis;
@@ -51,43 +46,63 @@
     return PROTOCOL_ORDER.filter(function (p) { return protocols.indexOf(p) !== -1; });
   }
 
-  function buildSubscriptionUrl(filters) {
+  function formatRootFile(format, bypassRu) {
+    if (format === 'raw') return 'raw.txt';
+    if (format === 'singbox') return bypassRu ? 'singbox-bypass-ru.json' : 'singbox.json';
+    if (format === 'clash') return bypassRu ? 'clash-bypass-ru.yaml' : 'clash.yaml';
+    return 'sub.txt';
+  }
+
+  function formatShardSuffix(format, bypassRu) {
+    if (format === 'raw') return '-raw.txt';
+    if (format === 'singbox') return bypassRu ? '-bypass-ru.json' : '.json';
+    if (format === 'clash') return bypassRu ? '-bypass-ru.yaml' : '.yaml';
+    return '.txt';
+  }
+
+  function resolveStaticEndpoint(filters) {
     var api = getApi();
     var base = api ? api.API_BASE : FALLBACK_BASE;
-    var endpoints = api ? api.ENDPOINTS : FALLBACK_ENDPOINTS;
-    var endpoint = endpoints[filters.format] || endpoints.base64;
+    var f = filters || {};
+    var fmt = f.format || 'base64';
+    var bypass = Boolean(f.bypassRu) && ROUTED_FORMATS.indexOf(fmt) !== -1;
+    var countries = Array.isArray(f.countries) ? f.countries : [];
+    var protocols = Array.isArray(f.protocols) ? f.protocols : [];
+    var dpi = f.dpi || '';
+    var hasCustomRange = (f.maxPing > 0 && f.maxPing < PING_ANY) || (f.minSpeed > 0) || (f.limit > 0) || Boolean(f.search && f.search.trim());
 
-    var qs = new URLSearchParams();
+    var path = '/' + formatRootFile(fmt, bypass);
+    var exact = true;
 
-    if (filters.countries && filters.countries.length) {
-      qs.set('c', filters.countries.slice().sort().join(','));
-    }
-    if (filters.maxPing > 0 && filters.maxPing < PING_ANY) {
-      qs.set('max', String(filters.maxPing));
-    }
-    if (filters.protocols && filters.protocols.length) {
-      qs.set('p', orderedProtocols(filters.protocols).join(','));
-    }
-    if (filters.limit > 0) {
-      qs.set('l', String(filters.limit));
-    } else if (filters.limit === -1) {
-      qs.set('limit', 'all'); 
-    }
-    if (filters.bypassRu && ROUTED_FORMATS.indexOf(filters.format) !== -1) {
-      qs.set('route', 'bypass_ru');
-    }
-    if (filters.dpi) {
-      qs.set('dpi', filters.dpi);
-    }
-    if (filters.minSpeed > 0) {
-      qs.set('min_speed', String(filters.minSpeed));
-    }
-    if (filters.proxies) {
-      qs.set('proxies', '1');
+    if (countries.length === 1) {
+      path = '/country/' + countries[0] + formatShardSuffix(fmt, bypass);
+      if (protocols.length > 0 || dpi || f.proxies || f.limit === -1 || hasCustomRange) exact = false;
+    } else if (dpi === 'reality' || dpi === 'high') {
+      path = '/dpi/' + dpi + formatShardSuffix(fmt, bypass);
+      if (countries.length > 0 || protocols.length > 0 || f.proxies || f.limit === -1 || hasCustomRange) exact = false;
+    } else if (protocols.length === 1) {
+      path = '/proto/' + protocols[0] + formatShardSuffix(fmt, bypass);
+      if (countries.length > 0 || dpi || f.limit === -1 || hasCustomRange) exact = false;
+    } else if (f.proxies) {
+      path = '/proxies/' + formatRootFile(fmt, bypass);
+      if (countries.length > 0 || protocols.length > 0 || f.limit === -1 || hasCustomRange) exact = false;
+    } else if (f.limit === -1) {
+      path = '/all/' + formatRootFile(fmt, bypass);
+      if (countries.length > 0 || protocols.length > 0 || hasCustomRange) exact = false;
+    } else {
+      if (countries.length > 0 || protocols.length > 0 || hasCustomRange) exact = false;
     }
 
-    var query = qs.toString().replace(/%2C/g, ','); 
-    return base + endpoint.path + (query ? '?' + query : '');
+    return {
+      path: path,
+      url: base + path,
+      exact: exact,
+      note: exact ? '' : 'Static endpoint: ' + path + ' (extra filters apply to the live table and browser export below)',
+    };
+  }
+
+  function buildSubscriptionUrl(filters) {
+    return resolveStaticEndpoint(filters).url;
   }
 
   function filtersToHash(filters) {
@@ -169,6 +184,7 @@
     PROTOCOL_ORDER: PROTOCOL_ORDER,
     ROUTED_FORMATS: ROUTED_FORMATS,
     PING_ANY: PING_ANY,
+    resolveStaticEndpoint: resolveStaticEndpoint,
     buildSubscriptionUrl: buildSubscriptionUrl,
     filtersToHash: filtersToHash,
     filtersFromHash: filtersFromHash,

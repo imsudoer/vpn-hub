@@ -61,7 +61,6 @@ jobs:
           SINGBOX_BIN: ./sing-box
           DIST_DIR: dist
           FRONTEND_DIR: frontend
-          CUSTOM_DOMAIN: free.vpn.onlysq.me
         run: |
           python scripts/build.py
 

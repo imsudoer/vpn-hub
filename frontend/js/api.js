@@ -8,21 +8,18 @@
 
   var API_BASE = (function () {
     if (typeof window !== 'undefined' && window.location && window.location.origin) {
-      if (window.location.hostname === 'free.vpn.onlysq.me') {
-        return window.location.origin;
-      }
       if (window.location.hostname.endsWith('github.io')) {
-        return window.location.origin + window.location.pathname.replace(/\/$/, '');
+        return window.location.origin + window.location.pathname.replace(/\/index\.html$/i, '').replace(/\/$/, '');
       }
     }
-    return 'https://free.vpn.onlysq.me';
+    return 'https://imsudoer.github.io/vpn-hub';
   })();
 
   var ENDPOINTS = {
-    base64: { path: '/sub', label: 'Base64 subscription' },
-    raw: { path: '/sub/raw', label: 'Raw URI list' },
-    singbox: { path: '/sub/singbox', label: 'Sing-box JSON config' },
-    clash: { path: '/sub/clash', label: 'Clash / Mihomo YAML config' },
+    base64: { path: '/sub.txt', label: 'Base64 subscription' },
+    raw: { path: '/raw.txt', label: 'Raw URI list' },
+    singbox: { path: '/singbox.json', label: 'Sing-box JSON config' },
+    clash: { path: '/clash.yaml', label: 'Clash / Mihomo YAML config' },
   };
 
   var PROTO_ALIASES = {
@@ -165,18 +162,16 @@
     var startedAt = Date.now();
     var res;
 
-    try {
-      res = await fetchWithRetry(API_BASE + '/api/nodes?include_proxies=1', options);
-    } catch (apiErr) {
+    var isHttp = typeof window !== 'undefined' && window.location && /^https?:$/i.test(window.location.protocol);
+    var localUrl = isHttp
+      ? window.location.pathname.replace(/\/[^/]*$/, '/') + 'nodes.json'
+      : API_BASE + '/nodes.json';
 
-      try {
-        var staticPath = (typeof window !== 'undefined' && window.location && window.location.pathname)
-          ? window.location.pathname.replace(/\/[^/]*$/, '/') + 'nodes.json'
-          : 'nodes.json';
-        res = await fetchWithRetry(staticPath, options);
-      } catch (staticErr) {
-        throw apiErr;
-      }
+    try {
+      res = await fetchWithRetry(localUrl, options);
+    } catch (localErr) {
+      if (localUrl === API_BASE + '/nodes.json') throw localErr;
+      res = await fetchWithRetry(API_BASE + '/nodes.json', options);
     }
 
     var payload;

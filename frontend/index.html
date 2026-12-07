@@ -130,7 +130,7 @@
             <label class="switch-row">
               <span class="switch-row__text">
                 <span class="switch-row__label">Include open proxies</span>
-                <span class="switch-row__hint" data-tip="Adds SOCKS/HTTP open proxies to the subscription output (proxies=1). Off by default so standard mobile clients keep receiving clean VPN protocols only.">SOCKS4/5 · HTTP(S) · off by default</span>
+                <span class="switch-row__hint" data-tip="Switches subscription output to the proxies bundle with SOCKS/HTTP open proxies included. Off by default so mobile clients keep receiving clean VPN protocols only.">SOCKS4/5 · HTTP(S) · off by default</span>
               </span>
               <span class="switch">
                 <input type="checkbox" id="proxiesToggle" aria-label="Include open proxies in the subscription output">
@@ -161,7 +161,7 @@
               <span class="chip__label">Max protection</span>
             </button>
           </div>
-          <p class="field__hint">Reality = VLESS with XTLS Reality; max protection = Reality + Hysteria 2 (dpi=reality / dpi=high)</p>
+          <p class="field__hint">Reality = VLESS with XTLS Reality; max protection = Reality + Hysteria 2 + TUIC</p>
         </div>
 
         <div class="field">
@@ -217,7 +217,7 @@
             <span class="field__label" id="limitLabel">Node limit</span>
             <div class="chipset" id="limitChips" role="group" aria-labelledby="limitLabel" style="margin-bottom:10px">
               <button type="button" class="chip chip--filter is-selected" data-limit="0" aria-pressed="true"
-                      title="Backend default: the 100 fastest configs">
+                      title="Default: the 100 fastest configs">
                 <span class="chip__check" aria-hidden="true"><svg class="icon"><use href="#i-check"></use></svg></span>
                 <span class="chip__label">Default</span>
               </button>
@@ -234,7 +234,7 @@
                 <span class="chip__label">50</span>
               </button>
               <button type="button" class="chip chip--filter" data-limit="-1" aria-pressed="false"
-                      title="No limit - lifts the backend cap (limit=all)">
+                      title="No limit - serves the full bundle">
                 <span class="chip__check" aria-hidden="true"><svg class="icon"><use href="#i-check"></use></svg></span>
                 <span class="chip__label">All</span>
               </button>
@@ -243,7 +243,7 @@
               <input id="limitInput" type="text" inputmode="numeric" autocomplete="off" placeholder="Custom…"
                      aria-label="Custom node limit">
             </label>
-            <p class="field__hint">Without a limit the backend serves the 100 fastest configs</p>
+            <p class="field__hint">Default subscription serves the 100 fastest configs</p>
           </div>
         </div>
 
@@ -259,7 +259,7 @@
               <span class="switch__track"><span class="switch__thumb"></span></span>
             </span>
           </label>
-          <p class="field__hint" id="routeHint">Adds route=bypass_ru - available for Sing-box and Clash formats</p>
+          <p class="field__hint" id="routeHint">Generates a bypass-ru config - available for Sing-box and Clash formats</p>
         </div>
 
         <div class="output">
@@ -267,7 +267,7 @@
             <span class="field__label">Your subscription URL</span>
             <span class="output__head-meta">
               <span class="output__count" id="outputCount"></span>
-              <span class="output__badge" id="formatBadge">/sub</span>
+              <span class="output__badge" id="formatBadge">/sub.txt</span>
             </span>
           </div>
 
@@ -281,6 +281,7 @@
               <svg class="icon"><use href="#i-copy"></use></svg>
             </button>
           </div>
+          <p class="field__hint" id="urlNote" hidden></p>
 
           <div class="btn-row">
             <button type="button" class="btn btn--filled" id="copyLinkBtn">
@@ -291,7 +292,7 @@
               <svg class="icon" aria-hidden="true"><use href="#i-qr"></use></svg>
               <span id="qrToggleLabel">QR code</span>
             </button>
-            <a class="btn btn--outlined" id="openLinkBtn" href="https://free.vpn.onlysq.me/sub"
+            <a class="btn btn--outlined" id="openLinkBtn" href="https://imsudoer.github.io/vpn-hub/sub.txt"
                target="_blank" rel="noopener noreferrer">
               <svg class="icon" aria-hidden="true"><use href="#i-open"></use></svg>
               <span>Open</span>
@@ -494,12 +495,12 @@
   <footer class="page-footer">
     <div class="page-footer__inner">
       <span>
-        Node data is fetched live from
-        <a href="https://free.vpn.onlysq.me/api/nodes" target="_blank" rel="noopener noreferrer">free.vpn.onlysq.me</a>
-        and health-checked server-side before publication.
+        Node data is built hourly via GitHub Actions in
+        <a href="https://github.com/imsudoer/vpn-hub" target="_blank" rel="noopener noreferrer">imsudoer/vpn-hub</a>
+        and served from <a href="nodes.json" target="_blank" rel="noopener noreferrer">nodes.json</a>.
       </span>
       <span>
-        Free public service - no uptime or logging guarantees. Comply with the laws of your jurisdiction.
+        Public repository output - no uptime or logging guarantees. Comply with the laws of your jurisdiction.
       </span>
     </div>
   </footer>

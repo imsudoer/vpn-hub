@@ -9,7 +9,7 @@ from typing import Any, Dict, List, Optional
 import aiohttp
 from bs4 import BeautifulSoup
 
-logger = logging.getLogger("tg_vpn.parser")
+logger = logging.getLogger("parser")
 
 DEFAULT_TG_CHANNELS = [
     "shadowsocksl",

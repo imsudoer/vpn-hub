@@ -27,11 +27,23 @@ logger = logging.getLogger("build")
 SINGBOX_BIN = os.environ.get("SINGBOX_BIN", "./sing-box")
 DIST_DIR = os.environ.get("DIST_DIR", "dist")
 FRONTEND_DIR = os.environ.get("FRONTEND_DIR", "frontend")
-CUSTOM_DOMAIN = os.environ.get("CUSTOM_DOMAIN", "free.vpn.onlysq.me")
+
+PROXY_PROTOS = {"socks5", "socks4", "http", "https"}
+PROTO_ALIASES = {
+    "hy2": "hysteria2",
+    "hysteria": "hysteria2",
+    "shadowsocks": "ss",
+    "socks": "socks5",
+}
+
+
+def normalize_proto(proto: str) -> str:
+    p = (proto or "").lower().strip()
+    return PROTO_ALIASES.get(p, p)
 
 
 def node_to_clash_proxy(node: Dict[str, Any], tag: str) -> Optional[Dict[str, Any]]:
-    proto = node.get("proto", "").lower()
+    proto = normalize_proto(node.get("proto", ""))
     outbound = node.get("outbound", {})
     server = node.get("server")
     port = node.get("server_port")
@@ -44,15 +56,28 @@ def node_to_clash_proxy(node: Dict[str, Any], tag: str) -> Optional[Dict[str, An
         return None
 
     if proto == "vless":
-        cp = {
+        transport = outbound.get("transport", {})
+        net = transport.get("type", "tcp")
+        cp: Dict[str, Any] = {
             "name": tag,
             "type": "vless",
             "server": server,
             "port": port,
             "uuid": outbound.get("uuid", ""),
-            "network": outbound.get("transport", {}).get("type", "tcp"),
+            "network": net,
             "udp": True
         }
+        if outbound.get("flow"):
+            cp["flow"] = outbound["flow"]
+        if net == "ws":
+            cp["ws-opts"] = {
+                "path": transport.get("path", "/"),
+                "headers": transport.get("headers", {})
+            }
+        elif net == "grpc":
+            cp["grpc-opts"] = {
+                "grpc-service-name": transport.get("service_name", "")
+            }
         tls = outbound.get("tls", {})
         if tls.get("enabled"):
             cp["tls"] = True
@@ -65,7 +90,7 @@ def node_to_clash_proxy(node: Dict[str, Any], tag: str) -> Optional[Dict[str, An
                 cp["client-fingerprint"] = tls.get("utls", {}).get("fingerprint", "chrome")
         return cp
 
-    elif proto in ["hysteria2", "hy2"]:
+    if proto == "hysteria2":
         return {
             "name": tag,
             "type": "hysteria2",
@@ -77,7 +102,7 @@ def node_to_clash_proxy(node: Dict[str, Any], tag: str) -> Optional[Dict[str, An
             "udp": True
         }
 
-    elif proto == "trojan":
+    if proto == "trojan":
         return {
             "name": tag,
             "type": "trojan",
@@ -89,7 +114,7 @@ def node_to_clash_proxy(node: Dict[str, Any], tag: str) -> Optional[Dict[str, An
             "udp": True
         }
 
-    elif proto == "ss":
+    if proto == "ss":
         return {
             "name": tag,
             "type": "ss",
@@ -100,8 +125,10 @@ def node_to_clash_proxy(node: Dict[str, Any], tag: str) -> Optional[Dict[str, An
             "udp": True
         }
 
-    elif proto == "vmess":
-        return {
+    if proto == "vmess":
+        transport = outbound.get("transport", {})
+        net = transport.get("type", "tcp")
+        cp = {
             "name": tag,
             "type": "vmess",
             "server": server,
@@ -109,13 +136,23 @@ def node_to_clash_proxy(node: Dict[str, Any], tag: str) -> Optional[Dict[str, An
             "uuid": outbound.get("uuid", ""),
             "alterId": outbound.get("alter_id", 0),
             "cipher": outbound.get("security", "auto"),
-            "network": outbound.get("transport", {}).get("type", "tcp"),
+            "network": net,
             "tls": outbound.get("tls", {}).get("enabled", False),
             "servername": outbound.get("tls", {}).get("server_name", server),
             "udp": True
         }
+        if net == "ws":
+            cp["ws-opts"] = {
+                "path": transport.get("path", "/"),
+                "headers": transport.get("headers", {})
+            }
+        elif net == "grpc":
+            cp["grpc-opts"] = {
+                "grpc-service-name": transport.get("service_name", "")
+            }
+        return cp
 
-    elif proto in ["socks5", "socks4"]:
+    if proto in ["socks5", "socks4"]:
         return {
             "name": tag,
             "type": "socks5" if proto == "socks5" else "socks4",
@@ -124,7 +161,7 @@ def node_to_clash_proxy(node: Dict[str, Any], tag: str) -> Optional[Dict[str, An
             "udp": True
         }
 
-    elif proto in ["http", "https"]:
+    if proto in ["http", "https"]:
         return {
             "name": tag,
             "type": "http",
@@ -184,18 +221,18 @@ def build_clash_yaml(nodes: List[Dict[str, Any]], split_ru: bool = False) -> str
     rules = []
     if split_ru:
         rules.extend([
-            "GEOSITE,category-gov-ru,DIRECT",
-            "GEOSITE,yandex,DIRECT",
-            "GEOSITE,vk,DIRECT",
-            "GEOSITE,mailru,DIRECT",
-            "GEOSITE,sberbank,DIRECT",
-            "GEOSITE,tinkoff,DIRECT",
-            "GEOSITE,avito,DIRECT",
-            "GEOSITE,ozon,DIRECT",
-            "GEOSITE,wildberries,DIRECT",
-            "GEOSITE,rutube,DIRECT",
-            "GEOSITE,gosuslugi,DIRECT",
-            "GEOIP,RU,DIRECT"
+            "DOMAIN-SUFFIX,ru,DIRECT",
+            "DOMAIN-SUFFIX,su,DIRECT",
+            "DOMAIN-SUFFIX,xn--p1ai,DIRECT",
+            "DOMAIN-KEYWORD,yandex,DIRECT",
+            "DOMAIN-KEYWORD,vk.com,DIRECT",
+            "DOMAIN-KEYWORD,mail.ru,DIRECT",
+            "DOMAIN-KEYWORD,sberbank,DIRECT",
+            "DOMAIN-KEYWORD,tinkoff,DIRECT",
+            "DOMAIN-KEYWORD,gosuslugi,DIRECT",
+            "DOMAIN-KEYWORD,ozon.ru,DIRECT",
+            "DOMAIN-KEYWORD,wildberries.ru,DIRECT",
+            "GEOIP,RU,DIRECT,no-resolve"
         ])
 
     rules.extend([
@@ -220,14 +257,27 @@ def build_clash_yaml(nodes: List[Dict[str, Any]], split_ru: bool = False) -> str
 
 
 def build_singbox_json(nodes: List[Dict[str, Any]], split_ru: bool = False) -> str:
-    outbounds = [n["outbound"] for n in nodes if n.get("outbound")]
+    outbounds = []
     tags = []
-    for i, out in enumerate(outbounds):
-        tag = nodes[i].get("tag", f"Node-{i+1}")
+    seen_names = set()
+
+    for i, n in enumerate(nodes):
+        raw_out = n.get("outbound")
+        if not raw_out:
+            continue
+        out = dict(raw_out)
+        raw_tag = n.get("tag", f"Node-{i+1}")
+        tag = raw_tag
+        c = 1
+        while tag in seen_names:
+            c += 1
+            tag = f"{raw_tag} ({c})"
+        seen_names.add(tag)
         out["tag"] = tag
+        outbounds.append(out)
         tags.append(tag)
 
-    cfg = {
+    cfg: Dict[str, Any] = {
         "outbounds": [
             {
                 "type": "selector",
@@ -280,6 +330,45 @@ def build_raw_sub(nodes: List[Dict[str, Any]]) -> str:
     return "\n".join(uris)
 
 
+def write_bundle(prefix: str, nodes: List[Dict[str, Any]], is_dir: bool = False) -> None:
+    if not nodes:
+        return
+
+    if is_dir:
+        os.makedirs(prefix, exist_ok=True)
+        paths = {
+            "base64": os.path.join(prefix, "sub.txt"),
+            "raw": os.path.join(prefix, "raw.txt"),
+            "clash": os.path.join(prefix, "clash.yaml"),
+            "singbox": os.path.join(prefix, "singbox.json"),
+            "clash_ru": os.path.join(prefix, "clash-bypass-ru.yaml"),
+            "singbox_ru": os.path.join(prefix, "singbox-bypass-ru.json"),
+        }
+    else:
+        os.makedirs(os.path.dirname(prefix), exist_ok=True)
+        paths = {
+            "base64": f"{prefix}.txt",
+            "raw": f"{prefix}-raw.txt",
+            "clash": f"{prefix}.yaml",
+            "singbox": f"{prefix}.json",
+            "clash_ru": f"{prefix}-bypass-ru.yaml",
+            "singbox_ru": f"{prefix}-bypass-ru.json",
+        }
+
+    writers = [
+        (paths["base64"], build_base64_sub(nodes)),
+        (paths["raw"], build_raw_sub(nodes)),
+        (paths["clash"], build_clash_yaml(nodes, split_ru=False)),
+        (paths["singbox"], build_singbox_json(nodes, split_ru=False)),
+        (paths["clash_ru"], build_clash_yaml(nodes, split_ru=True)),
+        (paths["singbox_ru"], build_singbox_json(nodes, split_ru=True)),
+    ]
+
+    for path, content in writers:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(content)
+
+
 async def main():
     logger.info("starting build")
 
@@ -302,8 +391,11 @@ async def main():
         logger.warning("no alive nodes found")
         sys.exit(1)
 
-    countries = Counter(n.get("country_code", "??").upper() for n in alive_nodes)
-    protocols = Counter(n.get("proto", "??").upper() for n in alive_nodes)
+    for n in alive_nodes:
+        n["proto"] = normalize_proto(n.get("proto", ""))
+
+    countries = Counter(n.get("country_code", "").lower() for n in alive_nodes if len(n.get("country_code", "")) == 2)
+    protocols = Counter(n.get("proto", "") for n in alive_nodes if n.get("proto"))
     speeds = [n.get("speed_mbps", 0) for n in alive_nodes if n.get("speed_mbps", 0) > 0]
 
     logger.info(f"countries: {len(countries)}")
@@ -314,6 +406,7 @@ async def main():
     os.makedirs(DIST_DIR, exist_ok=True)
     os.makedirs(os.path.join(DIST_DIR, "country"), exist_ok=True)
     os.makedirs(os.path.join(DIST_DIR, "dpi"), exist_ok=True)
+    os.makedirs(os.path.join(DIST_DIR, "proto"), exist_ok=True)
 
     if os.path.exists(FRONTEND_DIR):
         for item in os.listdir(FRONTEND_DIR):
@@ -324,21 +417,18 @@ async def main():
             else:
                 shutil.copy2(s, d)
 
-    with open(os.path.join(DIST_DIR, ".nojekyll"), "w") as f:
+    with open(os.path.join(DIST_DIR, ".nojekyll"), "w", encoding="utf-8") as f:
         f.write("")
-
-    if CUSTOM_DOMAIN:
-        with open(os.path.join(DIST_DIR, "CNAME"), "w", encoding="utf-8") as f:
-            f.write(CUSTOM_DOMAIN.strip() + "\n")
 
     frontend_nodes = []
     for n in alive_nodes:
+        proto = n.get("proto", "")
         frontend_nodes.append({
             "uri": n.get("uri"),
             "rtt": n.get("rtt"),
             "speed_mbps": n.get("speed_mbps", 0.0),
             "tag": n.get("tag"),
-            "proto": n.get("proto"),
+            "proto": proto,
             "flag": n.get("flag"),
             "country": n.get("country"),
             "country_code": n.get("country_code"),
@@ -347,60 +437,34 @@ async def main():
             "server_port": n.get("server_port"),
             "is_reality": n.get("is_reality", False),
             "dpi_resilience": n.get("dpi_resilience", "standard"),
-            "is_proxy": n.get("proto") in ["socks5", "socks4", "http", "https"]
+            "is_proxy": proto in PROXY_PROTOS
         })
 
     with open(os.path.join(DIST_DIR, "nodes.json"), "w", encoding="utf-8") as f:
         json.dump(frontend_nodes, f, ensure_ascii=False, indent=2)
 
-    vpn_nodes = [n for n in alive_nodes if n.get("proto") not in ["socks5", "socks4", "http", "https"]]
+    vpn_nodes = [n for n in alive_nodes if n.get("proto") not in PROXY_PROTOS]
     top100_vpn = vpn_nodes[:100]
 
-    with open(os.path.join(DIST_DIR, "sub.txt"), "w", encoding="utf-8") as f:
-        f.write(build_base64_sub(top100_vpn))
-
-    with open(os.path.join(DIST_DIR, "raw.txt"), "w", encoding="utf-8") as f:
-        f.write(build_raw_sub(top100_vpn))
-
-    with open(os.path.join(DIST_DIR, "clash.yaml"), "w", encoding="utf-8") as f:
-        f.write(build_clash_yaml(top100_vpn, split_ru=False))
-
-    with open(os.path.join(DIST_DIR, "singbox.json"), "w", encoding="utf-8") as f:
-        f.write(build_singbox_json(top100_vpn, split_ru=False))
-
-    with open(os.path.join(DIST_DIR, "clash-bypass-ru.yaml"), "w", encoding="utf-8") as f:
-        f.write(build_clash_yaml(top100_vpn, split_ru=True))
-
-    with open(os.path.join(DIST_DIR, "singbox-bypass-ru.json"), "w", encoding="utf-8") as f:
-        f.write(build_singbox_json(top100_vpn, split_ru=True))
+    write_bundle(DIST_DIR, top100_vpn, is_dir=True)
+    write_bundle(os.path.join(DIST_DIR, "all"), vpn_nodes, is_dir=True)
+    write_bundle(os.path.join(DIST_DIR, "proxies"), alive_nodes[:100], is_dir=True)
 
     reality_nodes = [n for n in alive_nodes if n.get("is_reality")][:100]
-    if reality_nodes:
-        with open(os.path.join(DIST_DIR, "dpi", "reality.txt"), "w", encoding="utf-8") as f:
-            f.write(build_base64_sub(reality_nodes))
-        with open(os.path.join(DIST_DIR, "dpi", "reality.yaml"), "w", encoding="utf-8") as f:
-            f.write(build_clash_yaml(reality_nodes, split_ru=False))
+    write_bundle(os.path.join(DIST_DIR, "dpi", "reality"), reality_nodes, is_dir=False)
 
     high_dpi = [n for n in alive_nodes if n.get("dpi_resilience") == "high"][:100]
-    if high_dpi:
-        with open(os.path.join(DIST_DIR, "dpi", "high.txt"), "w", encoding="utf-8") as f:
-            f.write(build_base64_sub(high_dpi))
-        with open(os.path.join(DIST_DIR, "dpi", "high.yaml"), "w", encoding="utf-8") as f:
-            f.write(build_clash_yaml(high_dpi, split_ru=False))
+    write_bundle(os.path.join(DIST_DIR, "dpi", "high"), high_dpi, is_dir=False)
 
-    for cc, count in countries.items():
-        if not cc or cc == "??":
-            continue
-        c_nodes = [n for n in alive_nodes if n.get("country_code", "").upper() == cc][:100]
+    for proto in protocols:
+        p_nodes = [n for n in alive_nodes if n.get("proto") == proto][:100]
+        write_bundle(os.path.join(DIST_DIR, "proto", proto), p_nodes, is_dir=False)
+
+    for cc in countries:
+        c_nodes = [n for n in vpn_nodes if n.get("country_code", "").lower() == cc][:100]
         if not c_nodes:
-            continue
-        cc_lower = cc.lower()
-        with open(os.path.join(DIST_DIR, "country", f"{cc_lower}.txt"), "w", encoding="utf-8") as f:
-            f.write(build_base64_sub(c_nodes))
-        with open(os.path.join(DIST_DIR, "country", f"{cc_lower}.yaml"), "w", encoding="utf-8") as f:
-            f.write(build_clash_yaml(c_nodes, split_ru=False))
-        with open(os.path.join(DIST_DIR, "country", f"{cc_lower}.json"), "w", encoding="utf-8") as f:
-            f.write(build_singbox_json(c_nodes, split_ru=False))
+            c_nodes = [n for n in alive_nodes if n.get("country_code", "").lower() == cc][:100]
+        write_bundle(os.path.join(DIST_DIR, "country", cc), c_nodes, is_dir=False)
 
     logger.info("build completed")
 

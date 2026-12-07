@@ -99,6 +99,7 @@
       outputCount: $('#outputCount'),
       urlBox: $('.url-box'),
       urlField: $('#urlField'),
+      urlNote: $('#urlNote'),
       copyUrlBtn: $('#copyUrlBtn'),
       copyLinkBtn: $('#copyLinkBtn'),
       qrToggleBtn: $('#qrToggleBtn'),
@@ -322,13 +323,6 @@
       if (Sub.FORMATS[i].id === fmt) meta = Sub.FORMATS[i];
     }
     if (meta && dom.formatHint) dom.formatHint.textContent = meta.hint;
-    if (dom.formatBadge) {
-      var path = (VpnApi.ENDPOINTS[fmt] || VpnApi.ENDPOINTS.base64).path;
-      if (dom.formatBadge.textContent !== path) {
-        dom.formatBadge.textContent = path;
-        retrigger(dom.formatBadge, 'is-swap');
-      }
-    }
     requestAnimationFrame(positionGlider);
   }
 
@@ -493,7 +487,7 @@
       );
     } else if (f.limit === -1) {
       items.push(
-        '<button type="button" class="achip" data-af="limit" title="Back to the backend default cap">' +
+        '<button type="button" class="achip" data-af="limit" title="Back to the default top-100 cap">' +
         'No limit' + icon('close') + '</button>'
       );
     }
@@ -579,8 +573,8 @@
     dom.bypassToggle.checked = f.bypassRu;
     dom.routeRow.classList.toggle('is-disabled', !routed);
     dom.routeHint.textContent = routed
-      ? 'Active: Russian destinations bypass the tunnel (route=bypass_ru)'
-      : 'Adds route=bypass_ru - available for Sing-box and Clash formats';
+      ? 'Active: Russian destinations bypass the tunnel (bypass-ru)'
+      : 'Generates a bypass-ru config - available for Sing-box and Clash formats';
 
     var isOff = f.minSpeed <= 0;
     dom.speedSlider.value = String(isOff ? 0 : f.minSpeed);
@@ -657,7 +651,8 @@
   var lastRenderedUrl = null;
 
   function renderOutput() {
-    var url = Sub.buildSubscriptionUrl(Store.state.filters);
+    var resolved = Sub.resolveStaticEndpoint(Store.state.filters);
+    var url = resolved.url;
 
     if (lastRenderedUrl !== null && lastRenderedUrl !== url && dom.urlBox) {
       retrigger(dom.urlBox, 'is-flash');
@@ -666,6 +661,14 @@
 
     dom.urlField.value = url;
     dom.openLinkBtn.href = url;
+    if (dom.formatBadge && dom.formatBadge.textContent !== resolved.path) {
+      dom.formatBadge.textContent = resolved.path;
+      retrigger(dom.formatBadge, 'is-swap');
+    }
+    if (dom.urlNote) {
+      dom.urlNote.hidden = !resolved.note;
+      dom.urlNote.textContent = resolved.note;
+    }
 
     var visibleCount = Store.getVisibleNodes().length;
     dom.outputCount.textContent = visibleCount + (visibleCount === 1 ? ' node' : ' nodes');
@@ -715,17 +718,17 @@
   }
 
   function errorMessage(err) {
-    if (!err) return 'Something went wrong while contacting the node registry.';
+    if (!err) return 'Something went wrong while loading the node registry.';
     switch (err.kind) {
       case 'timeout':
-        return 'The registry at free.vpn.onlysq.me took too long to respond. It may be under heavy load - try again in a moment.';
+        return 'Loading nodes.json from GitHub Pages took too long. Try again in a moment.';
       case 'http':
-        return 'The registry returned an error (HTTP ' + (err.status || '?') + '). Try again shortly.';
+        return 'GitHub Pages returned an error (HTTP ' + (err.status || '?') + '). Try again shortly.';
       case 'parse':
       case 'empty':
-        return 'The registry responded, but its payload was not usable. The service may be mid-update - try again shortly.';
+        return 'The registry responded, but its payload was not usable. A scheduled build may be updating - try again shortly.';
       default:
-        return 'Could not reach free.vpn.onlysq.me. Check your internet connection (or an active proxy) and retry.';
+        return 'Could not load nodes.json from GitHub Pages. Check your internet connection and retry.';
     }
   }
 
@@ -809,7 +812,7 @@
         '</td>' +
         '<td data-label="Speed">' +
           (n.speed == null
-            ? '<span class="speed speed--none">\u2014</span>'
+            ? '<span class="speed speed--none">-</span>'
             : '<span class="speed" title="Measured download speed through the tunnel">' +
               icon('bolt') +
               '<span class="speed__value">' + n.speed + '</span>' +
@@ -870,9 +873,9 @@
       '<tr class="row-detail"><td colspan="7"><div class="row-detail__inner">' +
         '<div class="row-detail__grid">' +
           metaHtml('Tag', n.tag) +
-          metaHtml('Server', (n.server || '\u2014') + (n.port ? ':' + n.port : '')) +
-          metaHtml('Exit IP', n.exitIp || '\u2014') +
-          metaHtml('Ping', n.rtt == null ? '\u2014' : n.rtt + ' ms') +
+          metaHtml('Server', (n.server || '-') + (n.port ? ':' + n.port : '')) +
+          metaHtml('Exit IP', n.exitIp || '-') +
+          metaHtml('Ping', n.rtt == null ? '-' : n.rtt + ' ms') +
           metaHtml('Speed', n.speed == null ? 'not measured' : n.speed + ' Mbps') +
           metaHtml('DPI', n.isReality ? 'Reality (XTLS)' : (n.dpi || 'standard')) +
         '</div>' +
@@ -981,7 +984,7 @@
     }
     dom.dialogMeta.textContent =
       n.flag + ' ' + (n.country || 'Unknown location') + ' \u00b7 ' +
-      (PROTOCOL_LABELS[n.proto] || n.proto) + ' \u00b7 ' + (n.rtt == null ? '\u2014' : n.rtt + ' ms') +
+      (PROTOCOL_LABELS[n.proto] || n.proto) + ' \u00b7 ' + (n.rtt == null ? '-' : n.rtt + ' ms') +
       (n.speed != null ? ' \u00b7 ' + n.speed + ' Mbps' : '') +
       (n.isReality ? ' \u00b7 Reality' : '');
     dom.dialogUri.textContent = n.uri;
@@ -1029,16 +1032,16 @@
       var best = rtts.length ? Math.min.apply(null, rtts) : null;
       dom.statNodes.textContent = String(preview.length);
       dom.statCountries.textContent = String(Store.getCountryStats().length);
-      dom.statAvg.textContent = avg == null ? '\u2014' : avg + ' ms';
-      dom.statBest.textContent = best == null ? '\u2014' : best + ' ms';
-      dom.statApi.textContent = st.lastFetchMs == null ? '\u2014'
+      dom.statAvg.textContent = avg == null ? '-' : avg + ' ms';
+      dom.statBest.textContent = best == null ? '-' : best + ' ms';
+      dom.statApi.textContent = st.lastFetchMs == null ? '-'
         : (st.lastFetchMs < 1000 ? st.lastFetchMs + ' ms' : (st.lastFetchMs / 1000).toFixed(1) + ' s');
     } else {
-      dom.statNodes.textContent = '\u2014';
-      dom.statCountries.textContent = '\u2014';
-      dom.statAvg.textContent = '\u2014';
-      dom.statBest.textContent = '\u2014';
-      dom.statApi.textContent = '\u2014';
+      dom.statNodes.textContent = '-';
+      dom.statCountries.textContent = '-';
+      dom.statAvg.textContent = '-';
+      dom.statBest.textContent = '-';
+      dom.statApi.textContent = '-';
     }
 
     dom.lastUpdated.textContent = st.lastUpdated ? 'Updated ' + clockTime(st.lastUpdated) : '';

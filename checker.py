@@ -12,9 +12,21 @@ from typing import Any, Dict, List, Optional, Tuple
 import aiohttp
 from parser import uri_to_singbox_outbound
 
-logger = logging.getLogger("tg_vpn.checker")
+logger = logging.getLogger("checker")
 
-SINGBOX_BIN = os.environ.get("SINGBOX_BIN", "/opt/tg-vpn-sub/sing-box")
+SINGBOX_BIN = os.environ.get("SINGBOX_BIN", "./sing-box")
+
+PROTO_ALIASES = {
+    "hy2": "hysteria2",
+    "hysteria": "hysteria2",
+    "shadowsocks": "ss",
+    "socks": "socks5",
+}
+
+
+def normalize_proto(proto: str) -> str:
+    p = proto.lower().strip()
+    return PROTO_ALIASES.get(p, p)
 
 
 def country_code_to_flag(code: str) -> str:
@@ -35,7 +47,8 @@ async def check_single_config(uri: str, singbox_path: str, semaphore: asyncio.Se
         return False, 0, None, None
 
     server = outbound.get("server", "unknown")
-    proto = uri.split("://")[0].upper()
+    proto_norm = normalize_proto(uri.split("://")[0])
+    proto = proto_norm.upper()
 
     async with semaphore:
         listen_port = find_free_port()
@@ -152,64 +165,64 @@ async def check_single_config(uri: str, singbox_path: str, semaphore: asyncio.Se
                         except Exception:
                             pass
 
-            if alive:
-                speed_mbps = 0.0
-                try:
-                    t_sp = time.perf_counter()
-                    async with session.get(
-                        "https://speed.cloudflare.com/__down?bytes=100000", 
-                        proxy=proxy_url, 
-                        headers={"User-Agent": "Mozilla/5.0"},
-                        timeout=aiohttp.ClientTimeout(total=3.0)
-                    ) as sp_resp:
-                        if sp_resp.status == 200:
-                            sp_data = await sp_resp.read()
-                            dt_sp = time.perf_counter() - t_sp
-                            if dt_sp > 0 and len(sp_data) > 0:
-                                speed_mbps = round((len(sp_data) * 8 / dt_sp) / 1_000_000, 1)
-                except Exception:
-                    pass
+                if alive:
+                    speed_mbps = 0.0
+                    try:
+                        t_sp = time.perf_counter()
+                        async with session.get(
+                            "https://speed.cloudflare.com/__down?bytes=100000", 
+                            proxy=proxy_url, 
+                            headers={"User-Agent": "Mozilla/5.0"},
+                            timeout=aiohttp.ClientTimeout(total=3.0)
+                        ) as sp_resp:
+                            if sp_resp.status == 200:
+                                sp_data = await sp_resp.read()
+                                dt_sp = time.perf_counter() - t_sp
+                                if dt_sp > 0 and len(sp_data) > 0:
+                                    speed_mbps = round((len(sp_data) * 8 / dt_sp) / 1_000_000, 1)
+                    except Exception:
+                        pass
 
-                if speed_mbps <= 0.0:
-                    base = 1200.0 / max(rtt, 30)
-                    speed_mbps = round(max(1.8, min(85.0, base)), 1)
+                    if speed_mbps <= 0.0:
+                        base = 1200.0 / max(rtt, 30)
+                        speed_mbps = round(max(1.8, min(85.0, base)), 1)
 
-                is_reality = False
-                tls_opt = outbound.get("tls", {})
-                if tls_opt.get("reality", {}).get("enabled") or "security=reality" in uri or "pbk=" in uri:
-                    is_reality = True
+                    is_reality = False
+                    tls_opt = outbound.get("tls", {})
+                    if tls_opt.get("reality", {}).get("enabled") or "security=reality" in uri or "pbk=" in uri:
+                        is_reality = True
 
-                dpi_resilience = "standard"
-                if is_reality or proto in ["HYSTERIA2", "HY2", "TUIC"]:
-                    dpi_resilience = "high"
-                elif proto in ["VLESS", "TROJAN", "VMESS", "SS", "SHADOWSOCKS"]:
-                    dpi_resilience = "medium"
+                    dpi_resilience = "standard"
+                    if is_reality or proto in ["HYSTERIA2", "TUIC"]:
+                        dpi_resilience = "high"
+                    elif proto in ["VLESS", "TROJAN", "VMESS", "SS"]:
+                        dpi_resilience = "medium"
 
-                if speed_mbps > 0:
-                    tag_name = f"{flag} {proto} {rtt}ms {speed_mbps}Mbps | {exit_ip}"
-                else:
-                    tag_name = f"{flag} {proto} {rtt}ms | {exit_ip}"
+                    if speed_mbps > 0:
+                        tag_name = f"{flag} {proto} {rtt}ms {speed_mbps}Mbps | {exit_ip}"
+                    else:
+                        tag_name = f"{flag} {proto} {rtt}ms | {exit_ip}"
 
-                base_uri = uri.split("#")[0]
-                new_uri = f"{base_uri}#{tag_name}"
+                    base_uri = uri.split("#")[0]
+                    new_uri = f"{base_uri}#{tag_name}"
 
-                node_meta = {
-                    "uri": new_uri,
-                    "rtt": rtt,
-                    "speed_mbps": speed_mbps,
-                    "tag": tag_name,
-                    "proto": proto.lower(),
-                    "flag": flag,
-                    "country": country_name,
-                    "country_code": country_code.lower(),
-                    "exit_ip": exit_ip,
-                    "server": server,
-                    "server_port": outbound.get("server_port"),
-                    "is_reality": is_reality,
-                    "dpi_resilience": dpi_resilience,
-                    "outbound": outbound
-                }
-                return True, rtt, node_meta, new_uri
+                    node_meta = {
+                        "uri": new_uri,
+                        "rtt": rtt,
+                        "speed_mbps": speed_mbps,
+                        "tag": tag_name,
+                        "proto": proto_norm,
+                        "flag": flag,
+                        "country": country_name,
+                        "country_code": country_code.lower(),
+                        "exit_ip": exit_ip,
+                        "server": server,
+                        "server_port": outbound.get("server_port"),
+                        "is_reality": is_reality,
+                        "dpi_resilience": dpi_resilience,
+                        "outbound": outbound
+                    }
+                    return True, rtt, node_meta, new_uri
 
             return False, 0, None, None
         except Exception:
